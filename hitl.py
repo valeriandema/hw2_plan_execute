@@ -11,6 +11,7 @@ executor зупиняє граф через interrupt() і показує люд
   python hitl.py approve  # підтвердити дію і продовжити
   python hitl.py reject hitl-demo "задорого"  # відхилити з причиною
   python hitl.py edit hitl-demo new_branch=8  # змінити параметри
+  python hitl.py chat     # усе в одному процесі, рішення з клавіатури
 Другим аргументом можна передати thread_id, третім - текст запиту
 (для reject - причину відмови, для edit - правки параметр=значення).
 """
@@ -175,10 +176,43 @@ def answer_interrupt(thread_id: str, answer: dict) -> None:
         print_interrupt(thread_id)
 
 
+def ask_human(thread_id: str) -> None:
+    """Питає рішення в терміналі, поки є дії, що чекають на людину."""
+    while True:
+        pending = get_interrupt(thread_id)
+        if pending is None:
+            return
+        try:
+            choice = input(
+                "Ваше рішення [y - підтвердити, n - відхилити, e - змінити]: "
+            )
+            choice = choice.strip().lower()
+            if choice == "y":
+                answer_interrupt(
+                    thread_id, {"approved": True, "args": pending["args"]}
+                )
+            elif choice == "n":
+                reason = input("Причина відмови: ").strip()
+                answer_interrupt(
+                    thread_id, {"approved": False, "reason": reason}
+                )
+            elif choice == "e":
+                changes = input("Правки (напр. new_branch=8): ").split()
+                edit_interrupt(thread_id, pending, changes)
+            else:
+                print("Введіть y, n або e")
+        except (EOFError, KeyboardInterrupt):
+            # пауза вже збережена в agent_state.db
+            print(f"\n[PAUSED] сесія {thread_id} чекає на рішення")
+            print(f"[PAUSED] продовжити: python hitl.py approve {thread_id}")
+            return
+
+
 if __name__ == "__main__":
     cli_args = sys.argv[1:]
     command = cli_args[0] if cli_args else "start"
-    thread_id = cli_args[1] if len(cli_args) > 1 else "hitl-demo"
+    default_thread = "hitl-chat" if command == "chat" else "hitl-demo"
+    thread_id = cli_args[1] if len(cli_args) > 1 else default_thread
     question = cli_args[2] if len(cli_args) > 2 else QUESTION
 
     if command == "start":
@@ -213,6 +247,12 @@ if __name__ == "__main__":
             print_interrupt(thread_id)
         else:
             edit_interrupt(thread_id, pending, cli_args[2:])
+
+    elif command == "chat":
+        run_agent(question, thread_id, graph_app=app_hitl)
+        print()
+        print_interrupt(thread_id)
+        ask_human(thread_id)
 
     if logger.runs:
         print()

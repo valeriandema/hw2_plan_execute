@@ -175,8 +175,9 @@ sequenceDiagram
 | `python hitl.py approve` | підтверджує дію | `{"approved": True, "args": ...}` |
 | `python hitl.py reject hitl-demo "причина"` | відхиляє дію | `{"approved": False, "reason": ...}` |
 | `python hitl.py edit hitl-demo new_branch=8` | підтверджує зі зміненими параметрами | `{"approved": True, "args": ..., "edited": True}` |
+| `python hitl.py chat` | весь сценарій в одному процесі: після `interrupt()` чекає на рішення з клавіатури (`y`, `n` або `e`) | те саме, що в approve, reject чи edit |
 
-Сесія за замовчуванням — `hitl-demo`. Кожна команда — окремий процес: пауза зберігається в `agent_state.db`, тому відповідь людини може прийти коли завгодно.
+Сесія за замовчуванням — `hitl-demo` (для `chat` — `hitl-chat`). Команди `start`, `approve`, `reject` та `edit` — окремі процеси: пауза зберігається в `agent_state.db`, тому відповідь людини може прийти коли завгодно. Команда `chat` робить те саме, але питає рішення одразу в терміналі. Якщо вийти з неї без відповіді (Ctrl+C), сесія лишається на паузі, і її можна завершити командою `approve` чи `reject`.
 
 **Як обробляється відповідь:**
 
@@ -206,8 +207,9 @@ sequenceDiagram
 | `python demo_safety.py` | три запобіжники | так |
 | `python plan_execute.py start` → `state` → `resume` | відновлення стану після обриву | так |
 | `python hitl.py start` → `approve` / `reject` / `edit` | підтвердження ризикової дії | так |
+| `python hitl.py chat` | те саме в одному процесі, рішення вводиться з клавіатури | так |
 
-У доданому `agent_state.db` є 17 сесій: `demo-1..3`, `rag-1..5`, `safety-1..3`, `session-001`, `session-002`, `hitl-approve`, `hitl-reject`, `hitl-edit` і `hitl-demo`. Остання лишена на паузі перед `redirect_parcel`, тож `python hitl.py state` одразу показує дію, що чекає на підтвердження. Переглянути всі сесії: `python plan_execute.py threads`.
+У доданому `agent_state.db` є 18 сесій: `demo-1..3`, `rag-1..5`, `safety-1..3`, `session-001`, `session-002`, `hitl-approve`, `hitl-reject`, `hitl-edit`, `hitl-chat` і `hitl-demo`. Остання лишена на паузі перед `redirect_parcel`, тож `python hitl.py state` одразу показує дію, що чекає на підтвердження. Переглянути всі сесії: `python plan_execute.py threads`.
 
 ## 8. Результати запусків
 
@@ -399,6 +401,30 @@ $ python hitl.py edit hitl-edit ttn=20450000001001 new_branch=8
 [FINAL_ANSWER] Ваша посилка 20450000001002 переадресована з відділення 5 у Львові на відділення 8 у Києві. Вартість переадресації становить 70 грн. Статус посилки: в дорозі.
 ```
 
+**Інтерактивний режим** (`y` після запитання введено з клавіатури):
+
+```text
+$ python hitl.py chat
+…
+[STEP 2] Переадресувати посилку 20450000001002 на відділення 12 у Києві (redirect_parcel).
+
+[INTERRUPT] граф зупинено, потрібне рішення людини:
+    Підтвердіть ризикову дію: переадресація посилки
+    ТТН: 20450000001002
+    Звідки: Львів, відділення 5
+    Куди: Київ, відділення 12
+    Плата: 70 грн, скасувати переадресацію неможливо
+    tool: redirect_parcel, параметри: {'ttn': '20450000001002', 'new_city': 'Київ', 'new_branch': 12}
+Ваше рішення [y - підтвердити, n - відхилити, e - змінити]: y
+
+[RESUME] продовжуємо сесію hitl-chat
+[STEP 2] Переадресувати посилку 20450000001002 на відділення 12 у Києві (redirect_parcel).
+[APPROVED] redirect_parcel({'ttn': '20450000001002', 'new_city': 'Київ', 'new_branch': 12})
+[TOOL_CALL] redirect_parcel({'ttn': '20450000001002', 'new_city': 'Київ', 'new_branch': 12})
+[TOOL_CALL_RESULT] {"ttn": "20450000001002", "old_city": "Львів", "old_branch": 5, "new_city": "Київ", "new_branch": 12, "price_uah": 70, "status": "в дорозі"}
+[FINAL_ANSWER] Ваша посилка 20450000001002 переадресована з відділення 5 у Львові на відділення 12 у Києві. …
+```
+
 ## 9. Аналіз результатів
 
 **Чи правильні плани складає planner?**
@@ -461,7 +487,7 @@ hw2_plan_execute/
 ├── tools.py                # інструменти з Pydantic-схемами, зокрема redirect_parcel
 ├── knowledge.py            # ChromaDB і search_knowledge
 ├── plan_execute.py         # граф planner - executor - replanner, SqliteSaver, команди
-├── hitl.py                 # executor з interrupt(), команди approve / reject / edit
+├── hitl.py                 # executor з interrupt(), команди approve / reject / edit / chat
 ├── safety.py               # ліміт кроків, тайм-аут, детектор зациклення
 ├── logger.py               # запис траєкторії в JSON
 ├── demo_rag.py             # демонстрація вибору між RAG та інструментами
